@@ -1,0 +1,123 @@
+# Hardened bridge-network deployment (Docker hosts; recommended for mint).
+# Only the proxy is published (default 127.0.0.1:8090 -> 8080).
+services:
+  db:
+    image: mysql:8.0
+    command: ["--mysqlx=0"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: vulnstore
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [vulnnet]
+
+  store:
+    build: ./store
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: vuln
+      DB_PASS: vulnpass
+      DB_NAME: vulnstore
+      STOCK_SERVER: stock:8083
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["php", "-S", "0.0.0.0:8081", "-t", "/var/www/html"]
+    networks: [vulnnet]
+
+  marketing:
+    build: ./marketing
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - marketing-data:/var/www/html/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["php", "-S", "0.0.0.0:8082", "-t", "/var/www/html", "/var/www/html/index.php"]
+    networks: [vulnnet]
+
+  stock:
+    build: ./stock
+    user: "33:33"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command: ["php", "-S", "0.0.0.0:8083", "-t", "/var/www/html", "/var/www/html/index.php"]
+    networks: [vulnnet]
+
+  internal-api:
+    build: ./internal-api
+    user: "33:33"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command: ["php", "-S", "0.0.0.0:8084", "-t", "/var/www/html", "/var/www/html/index.php"]
+    networks: [vulnnet]
+
+  dev-api:
+    build: ./dev-api
+    user: "33:33"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command: ["php", "-S", "0.0.0.0:8085", "-t", "/var/www/html", "/var/www/html/index.php"]
+    networks: [vulnnet]
+
+  checker:
+    build: ./checker
+    user: "33:33"
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - checker-data:/var/www/html/data
+    environment:
+      CHECKER_API_KEY: ${CHECKER_API_KEY:?set CHECKER_API_KEY in .env}
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command: ["php", "-d", "expose_php=0", "-S", "0.0.0.0:8086", "-t", "/var/www/html", "/var/www/html/index.php"]
+    networks: [vulnnet]
+
+  proxy:
+    image: nginx:alpine
+    environment:
+      PROXY_PORT: 8080
+    volumes:
+      - ./proxy/bridge.conf.template:/etc/nginx/templates/default.conf.template:ro
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${PROXY_HOST_PORT:-8090}:8080"
+    depends_on: [store, marketing, stock, dev-api, checker]
+    networks: [vulnnet]
+
+networks:
+  vulnnet:
+
+volumes:
+  db-data:
+  marketing-data:
+  checker-data:

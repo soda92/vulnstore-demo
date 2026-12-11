@@ -1,0 +1,1 @@
+FLAG{prince_cmd_injection}

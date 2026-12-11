@@ -1,0 +1,83 @@
+# This lab uses host networking on purpose: it works on rootless podman hosts
+# where the kernel forbids veth-pair creation, and on normal Docker hosts.
+# Every service binds a fixed loopback port except the nginx proxy.
+services:
+  db:
+    image: mysql:8.0
+    network_mode: host
+    command: ["--port=3307", "--bind-address=127.0.0.1", "--mysqlx=0"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: vulnstore
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -P 3307 -uroot -proot --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  store:
+    build: ./store
+    network_mode: host
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3307
+      DB_USER: vuln
+      DB_PASS: vulnpass
+      DB_NAME: vulnstore
+    command: ["php", "-S", "127.0.0.1:8081", "-t", "/var/www/html"]
+
+  marketing:
+    build: ./marketing
+    network_mode: host
+    command: ["php", "-S", "127.0.0.1:8082", "-t", "/var/www/html", "/var/www/html/index.php"]
+
+  stock:
+    build: ./stock
+    network_mode: host
+    command: ["php", "-S", "127.0.0.1:8083", "-t", "/var/www/html", "/var/www/html/index.php"]
+
+  # Not proxied. Reachable from the store via the SSRF on 127.0.0.1:8084.
+  internal-api:
+    build: ./internal-api
+    network_mode: host
+    command: ["php", "-S", "127.0.0.1:8084", "-t", "/var/www/html", "/var/www/html/index.php"]
+
+  dev-api:
+    build: ./dev-api
+    network_mode: host
+    command: ["php", "-S", "127.0.0.1:8085", "-t", "/var/www/html", "/var/www/html/index.php"]
+
+  # Secure flag checker / scoreboard. Separate from the vulnerable app.
+  checker:
+    build: ./checker
+    network_mode: host
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - checker-data:/var/www/html/data
+    environment:
+      CHECKER_API_KEY: ${CHECKER_API_KEY:?set CHECKER_API_KEY in .env}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command: ["php", "-d", "expose_php=0", "-S", "127.0.0.1:8086", "-t", "/var/www/html", "/var/www/html/index.php"]
+
+  proxy:
+    image: nginx:alpine
+    network_mode: host
+    environment:
+      PROXY_PORT: ${PROXY_PORT:-8080}
+    volumes:
+      - ./proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on: [store, marketing, stock, dev-api, checker]
+
+volumes:
+  checker-data:

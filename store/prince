@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake PrinceXML. The vulnerability is in how the PHP app builds the command,
+# not in this script.
+exit 0

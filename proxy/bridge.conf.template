@@ -1,0 +1,49 @@
+server {
+    listen ${PROXY_PORT};
+    server_name vulnstore.local;
+    location / {
+        proxy_pass http://store:8081;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+
+server {
+    listen ${PROXY_PORT};
+    server_name marketing.vulnstore.local admin.vulnstore.local;
+    location / {
+        proxy_pass http://marketing:8082;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+
+server {
+    listen ${PROXY_PORT};
+    server_name stock.vulnstore.local;
+    location / {
+        proxy_pass http://stock:8083;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+
+server {
+    listen ${PROXY_PORT};
+    server_name dev.vulnstore.local;
+    location / {
+        proxy_pass http://dev-api:8085;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+
+server {
+    listen ${PROXY_PORT};
+    server_name checker.vulnstore.local;
+    location / {
+        proxy_pass http://checker:8086;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}

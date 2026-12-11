@@ -1,0 +1,19 @@
+# Uploaded files
+store/src/uploads/*
+!store/src/uploads/.gitkeep
+
+# Local listeners / logs
+*.log
+__pycache__/
+.DS_Store
+
+# Docker (root-level runtime data only)
+/data/
+
+# Checker runtime DB
+checker/src/data/*.db
+checker/src/data/*.db-wal
+checker/src/data/*.db-shm
+
+# Local deployment secrets
+.env
